@@ -469,10 +469,10 @@ export default function Login() {
                 fontFamily: "inherit",
               }}
             >
-              Lihat preview katalog
+              Lihat preview dashboard admin
             </Link>
             <p style={{ margin: "8px 0 0", fontSize: 11, color: "#9ca3af" }}>
-              Buka halaman preview terpisah (tanpa login).
+              Buka halaman demo admin (tanpa login).
             </p>
           </div>
         </div>
