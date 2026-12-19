@@ -134,6 +134,14 @@ def promo_produk_item(prod, request: Request) -> dict:
 
 def produk_out(p, request: Request) -> dict:
     gambar_relation = [gambar_produk_out(g, request) for g in (getattr(p, "gambar_items", []) or [])]
+    # Keep `gambar` shape consistent (always array) to avoid FE runtime/type mismatches.
+    # Prefer normalized relation rows; fallback to scalar gambar_utama as a single-item array.
+    if gambar_relation:
+        gambar_value = gambar_relation
+    elif p.gambar:
+        gambar_value = [{"id": None, "produk_id": p.id, "url_gambar": abs_storage_url(request, p.gambar)}]
+    else:
+        gambar_value = []
     return {
         "id": p.id,
         "kategori_id": p.kategori_id,
@@ -146,9 +154,9 @@ def produk_out(p, request: Request) -> dict:
         "stok": p.stok,
         "rating": p.rating,
         "adalah_promo": bool(p.adalah_promo),
-        # Laravel serializes loaded relation 'gambar' (array) over scalar column; FE detail expects this.
-        "gambar": gambar_relation if gambar_relation else (p.gambar if p.gambar else []),
-        "gambar_utama": p.gambar,
+        # Consistent array shape for FE; relation objects preferred.
+        "gambar": gambar_value,
+        "gambar_utama": abs_storage_url(request, p.gambar) if p.gambar else None,
         "colors": p.colors or [],
         "color_labels": p.color_labels or [],
         "images": p.images or [],
