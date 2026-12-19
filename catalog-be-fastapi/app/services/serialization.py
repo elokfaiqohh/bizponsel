@@ -57,6 +57,47 @@ def _looks_like_storage_key(value: str) -> bool:
     return lowered.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif", ".bmp"))
 
 
+def _extract_legacy_object_storage_key(url: str, *, bucket: str | None = None) -> str | None:
+    """Extract object key from legacy R2/S3-style absolute URLs only.
+
+    Supports:
+    - https://pub-<id>.r2.dev/<key>
+    - https://<account>.r2.cloudflarestorage.com/<bucket>/<key> (or /<key>)
+    - https://<bucket>.s3*.amazonaws.com/<key>
+    """
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return None
+    host = (parsed.hostname or "").lower()
+    path = (parsed.path or "").lstrip("/")
+    if not host or not path:
+        return None
+
+    if host.endswith(".r2.dev"):
+        return path
+
+    if host.endswith(".r2.cloudflarestorage.com"):
+        if bucket:
+            prefix = f"{bucket.strip('/')}/"
+            if path.startswith(prefix):
+                return path[len(prefix):]
+        return path
+
+    # Generic S3 URL fallback (bucket host or path-style endpoint)
+    if host == "s3.amazonaws.com" or host.startswith("s3."):
+        if bucket:
+            prefix = f"{bucket.strip('/')}/"
+            if path.startswith(prefix):
+                return path[len(prefix):]
+        return path
+    if ".s3." in host or host.endswith(".s3.amazonaws.com"):
+        # virtual-hosted-style bucket URL: key is full path
+        return path
+
+    return None
+
+
 def abs_storage_url(request: Request, path: str | None) -> str | None:
     if not path:
         return None
@@ -74,9 +115,6 @@ def abs_storage_url(request: Request, path: str | None) -> str | None:
             pass
         # continue through storage-key resolution below (may be /storage/<key>)
 
-    if _is_absolute_http_url(val):
-        return val
-
     raw_clean = val.replace("\\", "/")
     normalized = _normalize_storage_key(val)
 
@@ -87,18 +125,31 @@ def abs_storage_url(request: Request, path: str | None) -> str | None:
     if raw_clean.startswith("/") and not raw_clean.startswith("/storage/"):
         # Unknown absolute app-local path; preserve as-is.
         return raw_clean
-    if not _looks_like_storage_key(normalized):
-        # preserve original relative local asset path
-        return val
 
-    key = normalized
-    if not key:
-        return None
+    key = normalized if _looks_like_storage_key(normalized) else None
 
     try:
         settings = get_settings()
     except Exception:
         settings = None
+
+    if _is_absolute_http_url(val):
+        # Convert legacy object-storage absolute URLs (old r2.dev / S3 endpoint style)
+        # to the configured public base (e.g. Cloudflare Worker) when possible.
+        if settings and settings.is_object_storage and settings.object_storage_public_base_url:
+            public_base = settings.object_storage_public_base_url.rstrip("/")
+            if val.startswith(public_base + "/") or val == public_base:
+                return val
+            legacy_key = _extract_legacy_object_storage_key(val, bucket=settings.s3_bucket)
+            if legacy_key:
+                legacy_key = _normalize_storage_key(legacy_key)
+                if legacy_key:
+                    return f"{public_base}/{legacy_key}"
+        return val
+
+    if not key:
+        # preserve original relative local asset path
+        return val
 
     if settings and settings.is_object_storage:
         if settings.object_storage_public_base_url:

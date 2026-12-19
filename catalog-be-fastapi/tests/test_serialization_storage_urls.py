@@ -194,3 +194,50 @@ def test_serializers_use_r2_public_base_without_changing_shape(monkeypatch):
         assert cabang_out(Cabang(), Req())["foto_url"] == "https://cdn.example.com/cabang/cabang.jpg"
     finally:
         get_settings.cache_clear()
+
+
+def test_abs_storage_url_rewrites_legacy_r2_dev_to_worker_when_configured(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pass@ep-neon/db?sslmode=require")
+    monkeypatch.setenv("SECRET_KEY", "a-very-long-random-secret-key-123456")
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "https://fe.example.com")
+    monkeypatch.setenv("STORAGE_PROVIDER", "r2")
+    monkeypatch.setenv("S3_ENDPOINT_URL", "https://account-id.r2.cloudflarestorage.com")
+    monkeypatch.setenv("S3_ACCESS_KEY_ID", "dummy-access")
+    monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "dummy-secret")
+    monkeypatch.setenv("S3_BUCKET", "bizponsel-staging")
+    monkeypatch.setenv("S3_REGION", "auto")
+    monkeypatch.setenv("S3_PUBLIC_BASE_URL", "https://bizponsel-images.elokfaiqoh885.workers.dev")
+    get_settings.cache_clear()
+    try:
+        assert abs_storage_url(Req(), "https://pub-f905ee610b9f4d16b0ace0262bd1d468.r2.dev/brand/asus.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/brand/asus.png"
+        assert abs_storage_url(Req(), "https://pub-f905ee610b9f4d16b0ace0262bd1d468.r2.dev/products/kabel.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/products/kabel.png"
+        assert abs_storage_url(Req(), "https://pub-f905ee610b9f4d16b0ace0262bd1d468.r2.dev/promo/banner1.jpeg") == "https://bizponsel-images.elokfaiqoh885.workers.dev/promo/banner1.jpeg"
+        assert abs_storage_url(Req(), "https://bizponsel-images.elokfaiqoh885.workers.dev/brand/asus.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/brand/asus.png"
+        assert abs_storage_url(Req(), "https://cdn.example.com/not-r2.png") == "https://cdn.example.com/not-r2.png"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_abs_storage_url_worker_handles_storage_prefix_and_legacy_shapes(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pass@ep-neon/db?sslmode=require")
+    monkeypatch.setenv("SECRET_KEY", "a-very-long-random-secret-key-123456")
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "https://fe.example.com")
+    monkeypatch.setenv("STORAGE_PROVIDER", "r2")
+    monkeypatch.setenv("S3_ENDPOINT_URL", "https://account-id.r2.cloudflarestorage.com")
+    monkeypatch.setenv("S3_ACCESS_KEY_ID", "dummy-access")
+    monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "dummy-secret")
+    monkeypatch.setenv("S3_BUCKET", "bizponsel-staging")
+    monkeypatch.setenv("S3_REGION", "auto")
+    monkeypatch.setenv("S3_PUBLIC_BASE_URL", "https://bizponsel-images.elokfaiqoh885.workers.dev")
+    get_settings.cache_clear()
+    try:
+        assert abs_storage_url(Req(), "brand/asus.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/brand/asus.png"
+        assert abs_storage_url(Req(), "/storage/brand/asus.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/brand/asus.png"
+        assert abs_storage_url(Req(), "storage/products/kabel.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/products/kabel.png"
+        assert abs_storage_url(Req(), "http://localhost:8000/storage/promo/banner1.jpeg") == "https://bizponsel-images.elokfaiqoh885.workers.dev/promo/banner1.jpeg"
+        assert abs_storage_url(Req(), "https://account-id.r2.cloudflarestorage.com/bizponsel-staging/brand/asus.png") == "https://bizponsel-images.elokfaiqoh885.workers.dev/brand/asus.png"
+        assert abs_storage_url(Req(), "/fallback-category.jpg") == "/fallback-category.jpg"
+    finally:
+        get_settings.cache_clear()
