@@ -68,11 +68,38 @@ class MockStorageService:
 
 
 def get_storage_service() -> StorageService:
-    # Phase 2B: default local/mockable. Production provider selected by env in future.
     provider = os.getenv("STORAGE_PROVIDER", "local").lower()
     base_url = os.getenv("APP_URL", "http://localhost:8000")
     base_dir = os.getenv("STORAGE_LOCAL_DIR", "storage/uploads")
+    app_env = (os.getenv("APP_ENV", "local") or "local").strip().lower()
+    production_like = app_env in {"staging", "production"}
+
     if provider == "mock":
         return MockStorageService()
-    # "s3"/"r2"/"supabase" placeholders: fall back to local until credentials/config are provided.
+    if provider in {"s3", "r2", "supabase", "s3-compatible"}:
+        from app.services.s3_storage import S3CompatibleStorageService
+        endpoint = os.getenv("S3_ENDPOINT_URL")
+        access_key = os.getenv("S3_ACCESS_KEY_ID")
+        secret_key = os.getenv("S3_SECRET_ACCESS_KEY")
+        bucket = os.getenv("S3_BUCKET")
+        region = os.getenv("S3_REGION", "auto")
+        public_base = os.getenv("S3_PUBLIC_BASE_URL")
+        missing = [name for name, val in {
+            "S3_ACCESS_KEY_ID": access_key,
+            "S3_SECRET_ACCESS_KEY": secret_key,
+            "S3_BUCKET": bucket,
+        }.items() if not val]
+        if provider == "r2" and not endpoint:
+            missing.append("S3_ENDPOINT_URL")
+        if missing:
+            raise ValueError(
+                f"Konfigurasi storage {provider} belum lengkap. "
+                f"Set env: {', '.join(missing)}."
+            )
+        return S3CompatibleStorageService(endpoint_url=endpoint, access_key=access_key, secret_key=secret_key, bucket=bucket, region=region, public_base_url=public_base)
+    if production_like and provider == "local":
+        raise ValueError(
+            f"STORAGE_PROVIDER=local tidak diizinkan untuk APP_ENV={app_env.upper()} karena filesystem Render tidak persisten. "
+            "Gunakan provider object-storage (s3/r2/supabase)."
+        )
     return LocalStorageService(base_dir=base_dir, base_url=base_url)

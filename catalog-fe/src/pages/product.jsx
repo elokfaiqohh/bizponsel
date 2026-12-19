@@ -130,23 +130,21 @@ export default function Product() {
         "Rating": "rating"
       };
 
-      const res = await productService.getProducts({
+      const params = {
         page: currentPage,
-        search: searchQuery,
+        per_page: 12,
+        search: searchQuery || undefined,
         sort: sortMap[sortBy] || "latest",
-        kategori: selectedCategories.join(","),
-        brand: selectedBrands.join(","),
-        discounts: selectedDiscounts.join(","),
-        maxPrice: priceRange < 50000000 ? priceRange : undefined,
-      });
+        kategori: selectedCategories.join(",") || undefined,
+        brand: selectedBrands.join(",") || undefined,
+        max_price: priceRange < 50000000 ? priceRange : undefined,
+        adalah_promo: selectedDiscounts.includes("Diskon") ? true : undefined,
+      };
+      const res = await productService.getProducts(params);
 
       console.log("RES:", res);
 
       const list = res?.data?.data || [];
-      
-      console.log("🔥 ALL PRODUCTS:", list);
-      console.log("🔥 FIRST PRODUCT:", list?.[0]);
-
       setProducts(list);
       setTotalPages(res?.data?.last_page || 1);
 

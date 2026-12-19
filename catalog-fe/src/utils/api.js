@@ -1,15 +1,15 @@
-// const BASE_URL = "/api";
-const BASE_URL = "https://api.bizponsel.com/api";
-// const BASE_URL = "http://127.0.0.1:8000/api";
+const RAW_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
+const BASE_URL = RAW_BASE.replace(/\/$/, "");
 
-// ambil token
 const getToken = () => localStorage.getItem("token");
 
 const api = async (endpoint, options = {}) => {
   const token = getToken();
-
   const isFormData = options.body instanceof FormData;
-  const res = await fetch(`${BASE_URL}${endpoint}`, {
+  const path = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+  const url = `${BASE_URL}${path}`;
+
+  const res = await fetch(url, {
     ...options,
     headers: {
       Accept: "application/json",
@@ -23,12 +23,20 @@ const api = async (endpoint, options = {}) => {
   try {
     data = await res.json();
   } catch (err) {
-    console.log(err);
-    throw new Error("Response bukan JSON / kosong");
+    if (!res.ok) throw new Error("Request gagal");
+    return null;
+  }
+
+  if (res.status === 401) {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
   }
 
   if (!res.ok) {
-    throw new Error(data.message || "API Error");
+    const err = new Error(data?.message || "API Error");
+    err.status = res.status;
+    err.data = data;
+    throw err;
   }
 
   return data;

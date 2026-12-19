@@ -308,7 +308,7 @@ function PrediksiModal({ onClose }) {
           <div className="flex items-start gap-3 px-4 py-3 border border-blue-100 rounded-xl bg-blue-50">
             <Info size={14} className="text-blue-400 mt-0.5 shrink-0" />
             <p className="text-xs leading-relaxed text-blue-600">
-              Prediksi dihasilkan berdasarkan tren historis 6 minggu terakhir.
+                  Data demo/ilustrasi (belum terhubung API analitik)
               Tingkat kepercayaan menurun seiring jauhnya proyeksi. Data ini
               bersifat indikatif dan belum mencerminkan faktor eksternal seperti
               kampanye promo atau kondisi pasar.

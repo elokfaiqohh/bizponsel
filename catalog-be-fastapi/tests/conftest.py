@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+os.environ.setdefault("STORAGE_PROVIDER", "mock")
 
 from app.db.base import Base
 from app.db.session import get_db

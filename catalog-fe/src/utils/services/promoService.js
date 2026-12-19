@@ -124,7 +124,7 @@ export const getActivePromoProducts = async () => {
           rating: p.rating || 4.5,
           stock: p.stok,
 
-          image: getImageUrl(p.gambar) || "/fallback.jpg",
+          image: getImageUrl(Array.isArray(p.gambar) ? (p.gambar[0]?.url_gambar || p.gambar[0]) : p.gambar) || "/fallback.jpg",
 
           discount: 15,
         }));
@@ -164,10 +164,10 @@ export const createPromo = async (payload) => {
     console.log("createPromo payload:", payload);
     const formData = new FormData();
 
-    formData.append("nama", payload.name || "");
-    formData.append("deskripsi", payload.desc || "");
-    formData.append("tanggal_mulai", payload.startDate || "");
-    formData.append("tanggal_selesai", payload.endDate || "");
+    formData.append("nama", payload.name || payload.nama || "");
+    formData.append("deskripsi", payload.desc || payload.deskripsi || "");
+    formData.append("tanggal_mulai", payload.startDate || payload.tanggal_mulai || "");
+    formData.append("tanggal_selesai", payload.endDate || payload.tanggal_selesai || "");
 
     if (payload.status) {
       formData.append("status", payload.status);
@@ -208,17 +208,17 @@ export const updatePromo = async (id, payload) => {
     const formData = new FormData();
     formData.append("_method", "PUT");
 
-    if (payload.name !== undefined) {
-      formData.append("nama", payload.name);
+    if (payload.name !== undefined || payload.nama !== undefined) {
+      formData.append("nama", payload.name ?? payload.nama ?? "");
     }
-    if (payload.desc !== undefined) {
-      formData.append("deskripsi", payload.desc);
+    if (payload.desc !== undefined || payload.deskripsi !== undefined) {
+      formData.append("deskripsi", payload.desc ?? payload.deskripsi ?? "");
     }
-    if (payload.startDate) {
-      formData.append("tanggal_mulai", payload.startDate);
+    if (payload.startDate || payload.tanggal_mulai) {
+      formData.append("tanggal_mulai", payload.startDate || payload.tanggal_mulai);
     }
-    if (payload.endDate) {
-      formData.append("tanggal_selesai", payload.endDate);
+    if (payload.endDate || payload.tanggal_selesai) {
+      formData.append("tanggal_selesai", payload.endDate || payload.tanggal_selesai);
     }
 
     if (payload.status) {
@@ -274,14 +274,7 @@ export const deletePromo = async (id) => {
 export const getPublicPromos = async () => {
   try {
     const res = await api("/promo");
-
-    console.log("FULL API RESPONSE:", res.data);
-
-    // langsung ambil array data
-    const promos = res.data.data;
-
-    console.log("PROMOS ARRAY:", promos);
-
+    const promos = Array.isArray(res?.data?.data) ? res.data.data : (Array.isArray(res?.data) ? res.data : []);
     return promos.map(normalizePromo);
 
   } catch (err) {

@@ -76,13 +76,24 @@ async def update_settings(request: Request, db: Session = Depends(get_db), curre
 
 # ---- UPLOAD ----
 @router.post("/upload", status_code=201)
-async def upload_images(request: Request, images: list[UploadFile] = File(default=[]), db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def upload_images(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     ensure_admin(current_user)
-    if not images:
-        # also support single file field 'image'
-        form = await request.form()
-        imgs = form.getlist("images") or form.getlist("image")
-        images = [i for i in imgs if hasattr(i, "filename")]
+    form = await request.form()
+    images = []
+    for key in ("images", "images[]", "image", "image[]", "gambar", "gambar[]"):
+        for item in form.getlist(key):
+            if hasattr(item, "filename") and getattr(item, "filename", None):
+                images.append(item)
+    # de-duplicate same object refs
+    seen = set()
+    uniq = []
+    for img in images:
+        ident = id(img)
+        if ident in seen:
+            continue
+        seen.add(ident)
+        uniq.append(img)
+    images = uniq
     if not images:
         return fail("Tidak ada file yang diupload.", 422)
     allowed = {".jpg", ".jpeg", ".png", ".webp", ".gif"}

@@ -6,6 +6,7 @@ import heroBg from "../assets/hero1.jpg";
 import logo from "../assets/logo.png";
 import { login } from "../utils/services/authService";
 import { toastSuccess } from "../utils/swal";
+import AdminPreview from "../components/AdminPreview.jsx";
 
 const inputStyle = {
   width: "100%",
@@ -450,6 +451,8 @@ export default function Login() {
               Daftar sekarang
             </a>
           </p>
+
+          <AdminPreview />
         </div>
       </div>
     </div>
