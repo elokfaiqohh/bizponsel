@@ -48,10 +48,11 @@ def create_app() -> FastAPI:
     app.include_router(admin_more_router)
     app.include_router(settings_users_upload_router)
 
-    # Dev/local helper for migrated image paths (/storage/<path>) when object storage/public URL is not configured.
-    storage_dir = Path("storage/uploads")
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    app.mount("/storage", StaticFiles(directory=str(storage_dir)), name="storage")
+    # Dev/local helper only. Staging/production must use object storage public URLs.
+    if settings.app_env == "local":
+        storage_dir = Path("storage/uploads")
+        storage_dir.mkdir(parents=True, exist_ok=True)
+        app.mount("/storage", StaticFiles(directory=str(storage_dir)), name="storage")
 
     @app.get("/", include_in_schema=False)
     def root():

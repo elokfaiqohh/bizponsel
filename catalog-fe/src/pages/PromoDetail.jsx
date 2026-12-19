@@ -90,12 +90,13 @@ export default function PromoDetail() {
             <div className="space-y-6">
               <div className="overflow-hidden bg-white shadow-sm rounded-3xl">
                 <img
-                  src={getImageUrl(promo.banner_url || promo.banner) || "/fallback.jpg"}
+                  src={getImageUrl(promo.banner_url || promo.banner) || "/fallback-category.jpg"}
                   alt={promo.name}
                   className="object-cover w-full"
                   style={{ height: 360 }}
                   onError={(e) => {
-                    e.currentTarget.src = "/fallback.jpg";
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = "/fallback-category.jpg";
                   }}
                 />
               </div>
@@ -167,11 +168,12 @@ export default function PromoDetail() {
                     >
                         <div className="overflow-hidden bg-white rounded-2xl">
                         <img
-                            src={product.image || "/fallback.jpg"}
+                            src={product.image || "/fallback-category.jpg"}
                             alt={product.name}
                             className="object-cover w-full h-full transition-transform duration-300 hover:scale-105"
                             onError={(e) => {
-                            e.currentTarget.src = "/fallback.jpg";
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = "/fallback-category.jpg";
                             }}
                         />
                         </div>

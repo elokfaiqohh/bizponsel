@@ -263,8 +263,8 @@ export default function DetailProduct() {
                   {/* Main product image */}
                   <img
                     key={activeImage}
-                    src={product.images?.[activeImage] || product.images?.[0]}
-                    onError={(e) => (e.target.src = "/fallback.jpg")}
+                    src={product.images?.[activeImage] || product.images?.[0] || "/fallback-category.jpg"}
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/fallback-category.jpg"; }}
                     alt={product.name}
                     className="relative z-0 object-contain w-full max-h-75"
                     style={{ animation:"scaleIn .28s ease both" }}
@@ -280,8 +280,8 @@ export default function DetailProduct() {
                   >
                     <img
                       ref={zoom.previewRef}
-                      src={product.images?.[activeImage] || product.images?.[0]}
-                      onError={(e) => (e.target.src = "/fallback.jpg")}
+                      src={product.images?.[activeImage] || product.images?.[0] || "/fallback-category.jpg"}
+                      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/fallback-category.jpg"; }}
                       alt="zoom"
                     />
                   </div>

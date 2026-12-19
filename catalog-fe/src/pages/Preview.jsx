@@ -102,11 +102,11 @@ export default function Preview() {
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 16 }}>
               {products.map((p) => {
-                const img = getImageUrl(p.gambar?.[0]?.url_gambar || p.images?.[0] || p.gambar_utama || p.gambar) || "/fallback.jpg";
+                const img = getImageUrl(p.gambar?.[0]?.url_gambar || p.images?.[0] || p.gambar_utama || p.gambar) || "/fallback-category.jpg";
                 return (
                   <Link key={p.id || p.slug} to={p.slug ? `/product/${p.slug}` : "/product"} style={{ textDecoration: "none", color: "inherit", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, overflow: "hidden" }}>
                     <div style={{ background: "#f8fafc", aspectRatio: "4 / 3", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <img src={img} alt={p.nama || "Produk"} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { e.currentTarget.src = "/fallback.jpg"; }} />
+                      <img src={img} alt={p.nama || "Produk"} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/fallback-category.jpg"; }} />
                     </div>
                     <div style={{ padding: 14 }}>
                       <div style={{ fontSize: 12, color: "#64748b", marginBottom: 6 }}>{p.kategori?.nama || "Produk"}</div>
@@ -132,7 +132,7 @@ export default function Preview() {
               {promos.map((p) => (
                 <Link key={p.id} to={`/promo/${p.id}`} style={{ textDecoration: "none", color: "inherit", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, overflow: "hidden" }}>
                   <div style={{ background: "#f8fafc", aspectRatio: "16 / 9" }}>
-                    <img src={getImageUrl(p.banner_url || p.banner) || "/fallback.jpg"} alt={p.name || "Promo"} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { e.currentTarget.src = "/fallback.jpg"; }} />
+                    <img src={getImageUrl(p.banner_url || p.banner) || "/fallback-category.jpg"} alt={p.name || "Promo"} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/fallback-category.jpg"; }} />
                   </div>
                   <div style={{ padding: 14 }}>
                     <div style={{ display: "inline-block", padding: "4px 10px", borderRadius: 999, background: "#eef5ff", color: "#072B50", fontSize: 11, fontWeight: 700, marginBottom: 8, textTransform: "uppercase" }}>{p.status || "promo"}</div>

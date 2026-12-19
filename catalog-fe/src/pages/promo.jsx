@@ -193,10 +193,11 @@ function HeroCard({ p, onClick }) {
         <div className="relative w-full md:w-[45%] shrink-0 overflow-hidden bg-[#f0f4f9] aspect-[16/10] md:aspect-auto md:min-h-[420px]">
           <img
             className="absolute inset-0 object-cover object-center w-full h-full promo-img"
-            src={p.image}
+            src={p.image || "/fallback-category.jpg"}
             alt={p.title}
             onError={(e) => {
-              e.currentTarget.src = "/fallback.jpg";
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = "/fallback-category.jpg";
             }}
           />
 
@@ -317,10 +318,11 @@ function SmallCard({ p, delay = "", onClick }) {
         <div className="relative aspect-[16/8] overflow-hidden bg-[#f0f4f9] shrink-0">
           <img
             className="absolute inset-0 object-cover object-center w-full h-full promo-img"
-            src={p.image}
+            src={p.image || "/fallback-category.jpg"}
             alt={p.title}
             onError={(e) => {
-              e.currentTarget.src = "/fallback.jpg";
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = "/fallback-category.jpg";
             }}
           />
 
@@ -436,7 +438,7 @@ export default function PromoPage() {
           title: promo.name,
           desc: promo.desc,
 
-          image: getImageUrl(promo.banner_url || promo.banner) || "/fallback.jpg",
+          image: getImageUrl(promo.banner_url || promo.banner) || "/fallback-category.jpg",
 
           status: promo.status,
           startDate: promo.startDate,
@@ -465,11 +467,11 @@ export default function PromoPage() {
 
   const filtered = promos.filter((p) => {
     const status = String(p.status || "").toLowerCase();
-    if (tab === "Semua") return true;
+    // Semua = aktif + segera (promo berakhir tidak ditampilkan di tab Semua)
+    if (tab === "Semua") return status === "aktif" || status === "segera";
     if (tab === "aktif") return status === "aktif";
     if (tab === "segera") return status === "segera";
-    if (tab === "berakhir") return status === "berakhir";
-    return true;
+    return status === "aktif" || status === "segera";
   });
 
 

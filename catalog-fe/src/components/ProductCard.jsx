@@ -127,9 +127,9 @@ export default function ProductCard({
           )}
 
           <img
-            src={product.image || "/fallback.jpg"}
+            src={product.image || "/fallback-category.jpg"}
             alt={product.name}
-            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/fallback.jpg"; }}
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/fallback-category.jpg"; }}
             className={`w-full object-contain block p-3.5 ${imgHeight} transition-transform duration-300 group-hover:scale-105`}
           />
         </div>
