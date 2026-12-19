@@ -467,11 +467,11 @@ export default function PromoPage() {
 
   const filtered = promos.filter((p) => {
     const status = String(p.status || "").toLowerCase();
-    // Semua = aktif + segera (promo berakhir tidak ditampilkan di tab Semua)
-    if (tab === "Semua") return status === "aktif" || status === "segera";
-    if (tab === "aktif") return status === "aktif";
-    if (tab === "segera") return status === "segera";
-    return status === "aktif" || status === "segera";
+    if (tab === "Semua") return true;
+    if (tab === "Aktif") return status === "aktif";
+    if (tab === "Segera") return status === "segera";
+    if (tab === "Berakhir") return status === "berakhir";
+    return true;
   });
 
 
@@ -563,7 +563,7 @@ export default function PromoPage() {
             </h1>
 
             <p className="text-[13px] text-white/50 mb-0">
-              {promos.length} promo tersedia
+              {loading ? "Memuat promo..." : `${filtered.length} promo ${tab === "Semua" ? "tersedia" : tab.toLowerCase()}`}
             </p>
           </div>
         </div>
@@ -574,7 +574,7 @@ export default function PromoPage() {
 
         {/* Tabs */}
         <div className="flex flex-wrap items-center gap-2 mb-8">
-          {["Semua", "aktif", "segera"].map((t) => (
+          {["Semua", "Aktif", "Segera", "Berakhir"].map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -629,11 +629,15 @@ export default function PromoPage() {
         {!loading && filtered.length === 0 && (
           <div className="py-24 text-center">
             <p className="text-[15px] font-semibold text-[#072B50] mb-1">
-              Tidak ada promo
+              {promos.length === 0 ? "Belum ada promo" : `Tidak ada promo ${tab.toLowerCase()}`}
             </p>
 
             <p className="text-[13px] text-[#9aa5b4]">
-              Promo belum tersedia
+              {promos.length === 0
+                ? "Promo belum tersedia saat ini."
+                : tab === "Semua"
+                  ? "Belum ada data promo yang bisa ditampilkan."
+                  : "Coba pilih tab lain untuk melihat promo dengan status berbeda."}
             </p>
           </div>
         )}
