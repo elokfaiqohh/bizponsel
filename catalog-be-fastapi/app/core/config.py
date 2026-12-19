@@ -40,13 +40,18 @@ class Settings(BaseSettings):
     @field_validator("cors_allowed_origins")
     @classmethod
     def strip_origins(cls, v: str) -> str:
-        return ",".join([o.strip() for o in v.split(",") if o.strip()])
+        cleaned = []
+        for origin in v.split(","):
+            o = origin.strip().rstrip("/")
+            if o:
+                cleaned.append(o)
+        return ",".join(cleaned)
 
     @property
     def cors_origins_list(self) -> list[str]:
         if not self.cors_allowed_origins:
             return []
-        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
 
     @property
     def is_production_like(self) -> bool:

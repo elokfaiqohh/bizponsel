@@ -431,36 +431,43 @@ export default function Profile() {
     "Rp " + price.toLocaleString("id-ID").replace(/,/g, ".");
 
   const fetchSaved = async () => {
-  try {
-    const res = await getFavorit();
-    // getFavorit() return raw res sekarang
-    const data = Array.isArray(res?.data) ? res.data : [];
+    if (!localStorage.getItem("token")) {
+      setSaved([]);
+      return;
+    }
+    try {
+      const res = await getFavorit();
+      const data = Array.isArray(res?.data) ? res.data : [];
 
-    const products = data
-      .map((item) => {
-        const p = item?.produk;
-        if (!p) return null; // skip kalau data rusak
+      const products = data
+        .map((item) => {
+          const p = item?.produk;
+          if (!p) return null;
 
-        return {
-          id: p.id,
-          category: p.kategori?.nama || categories[p.kategori_id] || "-",
-          brand: p.brand,
-          name: p.nama,
-          spec: p.deskripsi || "-",
-          price: formatPrice(p.harga),
-          rating: p.rating || 0,
-          image: getImageUrl(p.gambar) || "/fallback.jpg",
-          badge: p.adalah_promo ? "Sale" : undefined,
-        };
-      })
-      .filter(Boolean); // buang yang null
+          return {
+            id: p.id,
+            category: p.kategori?.nama || categories[p.kategori_id] || "-",
+            brand: p.brand,
+            name: p.nama,
+            spec: p.deskripsi || "-",
+            price: formatPrice(p.harga),
+            rating: p.rating || 0,
+            image: getImageUrl(p.gambar) || "/fallback.jpg",
+            badge: p.adalah_promo ? "Sale" : undefined,
+          };
+        })
+        .filter(Boolean);
 
-    setSaved(products);
-  } catch (err) {
-    console.error("fetchSaved error:", err);
-    setSaved([]); // reset ke kosong kalau error
-  }
-};
+      setSaved(products);
+    } catch (err) {
+      if (err?.status === 401) {
+        setSaved([]);
+        return;
+      }
+      console.error("fetchSaved error:", err);
+      setSaved([]);
+    }
+  };
 
   useEffect(() => {
     if (tab === "saved") {

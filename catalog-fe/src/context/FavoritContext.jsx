@@ -52,20 +52,24 @@ import { createContext, useContext, useState, useEffect, useCallback } from "rea
 import { getFavorit, addFavorit, removeFavorit } from "../utils/services/favoritService";
 import { toastSuccess, toastError } from "../utils/swal";
 
-// Ubah default dari null ke objek aman
 const FavoritContext = createContext({
   savedMap: {},
   toggleSave: () => {},
   reload: () => {},
 });
 
+const hasToken = () => !!localStorage.getItem("token");
+
 export function FavoritProvider({ children }) {
   const [savedMap, setSavedMap] = useState({});
 
   const load = useCallback(async () => {
+    if (!hasToken()) {
+      setSavedMap({});
+      return;
+    }
     try {
       const res = await getFavorit();
-      // getFavorit() sekarang return raw res, ambil .data di sini
       const data = Array.isArray(res?.data) ? res.data : [];
       const map = {};
       data.forEach((item) => {
@@ -74,8 +78,11 @@ export function FavoritProvider({ children }) {
         }
       });
       setSavedMap(map);
-    } catch {
-      // Belum login atau error, biarkan savedMap kosong
+    } catch (err) {
+      if (err?.status === 401) {
+        setSavedMap({});
+        return;
+      }
       setSavedMap({});
     }
   }, []);
@@ -85,8 +92,11 @@ export function FavoritProvider({ children }) {
   }, [load]);
 
   const toggleSave = useCallback(async (productId) => {
+    if (!hasToken()) {
+      toastError("Silakan masuk untuk menyimpan favorit");
+      return;
+    }
     const isSaved = !!savedMap[productId];
-    // Optimistic update dulu
     setSavedMap((prev) => ({ ...prev, [productId]: !isSaved }));
     try {
       if (isSaved) {
@@ -96,10 +106,13 @@ export function FavoritProvider({ children }) {
         await addFavorit(productId);
         toastSuccess("Produk ditambahkan ke wishlist");
       }
-    } catch {
-      // Rollback kalau gagal
+    } catch (err) {
       setSavedMap((prev) => ({ ...prev, [productId]: isSaved }));
-      toastError(isSaved ? "Gagal menghapus dari wishlist" : "Gagal menambahkan ke wishlist");
+      if (err?.status === 401) {
+        toastError("Sesi berakhir, silakan masuk kembali");
+      } else {
+        toastError(isSaved ? "Gagal menghapus dari wishlist" : "Gagal menambahkan ke wishlist");
+      }
     }
   }, [savedMap]);
 
@@ -112,7 +125,6 @@ export function FavoritProvider({ children }) {
 
 export function useFavorit() {
   const ctx = useContext(FavoritContext);
-  // Guard: jangan crash kalau null
   if (!ctx) return { savedMap: {}, toggleSave: () => {}, reload: () => {} };
   return ctx;
 }

@@ -29,6 +29,11 @@ def test_cors_origins_parsing():
     assert s.cors_origins_list == ["http://a.com", "http://b.com"]
 
 
+def test_cors_origins_trailing_slash_normalized():
+    s = Settings(**_base_kwargs(CORS_ALLOWED_ORIGINS="https://bizponsel.pages.dev/, https://admin.example.com/ "))
+    assert s.cors_origins_list == ["https://bizponsel.pages.dev", "https://admin.example.com"]
+
+
 def test_default_app_name():
     s = Settings(**_base_kwargs())
     assert "Catalog" in s.app_name
