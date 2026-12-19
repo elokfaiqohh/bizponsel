@@ -45,6 +45,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [showPreview, setShowPreview] = useState(false);
   const passwordRef = useRef(null);
 
   // browser kadang auto-clear password field saat login gagal — restore manual
@@ -452,7 +453,30 @@ export default function Login() {
             </a>
           </p>
 
-          <AdminPreview />
+          <div style={{ marginTop: 18, textAlign: "center" }}>
+            <button
+              type="button"
+              onClick={() => setShowPreview((v) => !v)}
+              style={{
+                background: "transparent",
+                border: "1px solid #dbe3ee",
+                color: "#072B50",
+                padding: "9px 14px",
+                borderRadius: 10,
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                fontFamily: "inherit",
+              }}
+            >
+              {showPreview ? "Sembunyikan preview admin" : "Lihat preview admin"}
+            </button>
+            <p style={{ margin: "8px 0 0", fontSize: 11, color: "#9ca3af" }}>
+              Ilustrasi saja, bukan dashboard asli.
+            </p>
+          </div>
+
+          {showPreview && <AdminPreview />}
         </div>
       </div>
     </div>

@@ -230,16 +230,35 @@ def connect_read_only(url: str) -> Engine:
 
 
 def _enforce_read_only_before_tx(conn, engine: Engine) -> None:
+    """Enforce MySQL/MariaDB read-only before audit transaction.
+
+    SQLAlchemy 2.0 connections autobegin on execute(); we must not leave an implicit
+    transaction open before calling begin(). We use SESSION scope and then commit the
+    autobegun transaction (SET SESSION is not data mutation; committing closes autobegin).
+    """
     if _is_postgres(engine):
         return
     if _is_mysql(engine):
-        errors = []
-        for stmt in ("SET SESSION TRANSACTION READ ONLY", "SET TRANSACTION READ ONLY"):
+        if conn.in_transaction():
+            # Should not happen in our flow, but avoid begin() conflict.
             try:
-                conn.execute(text(stmt))
-                return
-            except Exception as e:  # noqa: BLE001
-                errors.append(sanitize_error(e))
+                conn.rollback()
+            except Exception:
+                pass
+        errors = []
+        try:
+            conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
+            # Close SQLAlchemy autobegin transaction created by execute(); session setting persists.
+            if conn.in_transaction():
+                conn.commit()
+            return
+        except Exception as e:  # noqa: BLE001
+            try:
+                if conn.in_transaction():
+                    conn.rollback()
+            except Exception:
+                pass
+            errors.append(sanitize_error(e))
         raise SafeAbort("Gagal mengaktifkan mode read-only MySQL/MariaDB sebelum transaksi; abort. " + " | ".join(errors[:2]))
     raise SafeAbort(f"Dialect tidak didukung untuk enforcement read-only: {engine.dialect.name}")
 

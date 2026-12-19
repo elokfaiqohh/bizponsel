@@ -167,6 +167,78 @@ def test_main_rejects_same_source_target(capsys):
     assert "pw" not in err
 
 
+def test_run_dry_run_handles_autobegin_before_begin(monkeypatch):
+    """Simulate SQLAlchemy autobegin on execute() to prevent regression of begin() conflict."""
+    class FakeResult:
+        def mappings(self):
+            return self
+        def all(self):
+            return []
+        def one(self):
+            return {"dbname": "db", "dbuser": "u", "server_addr": "10.0.0.1", "server_port": 5432}
+        def scalar_one(self):
+            return 0
+
+    class FakeTx:
+        def __init__(self, conn):
+            self.conn = conn
+        def rollback(self):
+            self.conn._in_tx = False
+        def commit(self):
+            self.conn._in_tx = False
+
+    class FakeConn:
+        def __init__(self, dialect_name):
+            self._in_tx = False
+            self.dialect_name = dialect_name
+            self.begins = 0
+            self.commits = 0
+        def execute(self, stmt, *a, **k):
+            self._in_tx = True  # autobegin
+            sql = str(stmt)
+            if "information_schema.tables" in sql or "sqlite_master" in sql:
+                return FakeResult()
+            if "current_database()" in sql:
+                return FakeResult()
+            return FakeResult()
+        def in_transaction(self):
+            return self._in_tx
+        def commit(self):
+            self.commits += 1
+            self._in_tx = False
+        def rollback(self):
+            self._in_tx = False
+        def begin(self):
+            if self._in_tx:
+                raise Exception("InvalidRequestError: This connection has already initialized a SQLAlchemy Transaction() object via begin() or autobegin; can't call begin() here unless rollback() or commit() is called first.")
+            self._in_tx = True
+            self.begins += 1
+            return FakeTx(self)
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    class FakeEngine:
+        def __init__(self, dialect_name):
+            self.dialect = type("D", (), {"name": dialect_name})()
+            self.url = type("U", (), {"host": "expected.host", "database": "db"})()
+            self._conn = FakeConn(dialect_name)
+        def connect(self):
+            return self._conn
+        def dispose(self):
+            return None
+
+    src = FakeEngine("mysql")
+    tgt = FakeEngine("postgresql")
+
+    report = mod.run_dry_run(src, tgt, expected_target_dbname="db", expected_target_host="expected.host", confirm_target_branch="bizponsel-staging")
+    assert report["safety"]["transactions_rolled_back"] is True
+    assert report["safety"]["read_only_enforced"] is True
+    assert src._conn.begins == 1
+    assert tgt._conn.begins == 1
+    # MySQL pre-tx must have committed autobegin once before explicit begin
+    assert src._conn.commits >= 1
+
+
 def test_sanitize_error_redacts_credentials():
     msg = mod.sanitize_error(Exception("psycopg://user:secret@host/db failed password=abc"))
     assert "secret" not in msg
@@ -225,12 +297,64 @@ def test_validate_target_identity_accepts_expected_host():
 
 def test_read_only_enforcement_failure_aborts(monkeypatch):
     class FakeConn:
+        def __init__(self):
+            self._in_tx = False
+            self.rolled_back = False
         def execute(self, *a, **k):
+            self._in_tx = True  # simulate autobegin
             raise Exception("permission denied password=secret")
+        def in_transaction(self):
+            return self._in_tx
+        def rollback(self):
+            self.rolled_back = True
+            self._in_tx = False
+        def commit(self):
+            self._in_tx = False
     eng = type("E", (), {"dialect": type("D", (), {"name": "mysql"})()})()
+    conn = FakeConn()
     with pytest.raises(mod.SafeAbort) as e:
-        mod._enforce_read_only_before_tx(FakeConn(), eng)
+        mod._enforce_read_only_before_tx(conn, eng)
     assert "secret" not in str(e.value)
+    assert conn.rolled_back is True
+    assert conn.in_transaction() is False
+
+
+def test_mysql_pre_tx_clears_autobegin_before_begin():
+    class FakeConn:
+        def __init__(self):
+            self._in_tx = False
+            self.statements = []
+            self.commits = 0
+            self.begins = 0
+        def execute(self, stmt, *a, **k):
+            self.statements.append(str(stmt))
+            self._in_tx = True  # SQLAlchemy autobegin
+            return None
+        def in_transaction(self):
+            return self._in_tx
+        def commit(self):
+            self.commits += 1
+            self._in_tx = False
+        def rollback(self):
+            self._in_tx = False
+        def begin(self):
+            if self._in_tx:
+                raise Exception("InvalidRequestError: This connection has already initialized a SQLAlchemy Transaction() object via begin() or autobegin")
+            self._in_tx = True
+            self.begins += 1
+            return self
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    eng = type("E", (), {"dialect": type("D", (), {"name": "mysql"})()})()
+    conn = FakeConn()
+    mod._enforce_read_only_before_tx(conn, eng)
+    assert conn.in_transaction() is False
+    assert conn.commits == 1
+    assert any("SET SESSION TRANSACTION READ ONLY" in s for s in conn.statements)
+    # simulate the next step in run_dry_run
+    conn.begin()
+    assert conn.begins == 1
+    assert conn.in_transaction() is True
 
 
 def test_sanitize_error_hides_password_and_url():
