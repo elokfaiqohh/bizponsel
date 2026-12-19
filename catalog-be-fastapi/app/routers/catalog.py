@@ -2,6 +2,44 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+def _clean_optional_str(value: str | None) -> str | None:
+    if value is None:
+        return None
+    v = str(value).strip()
+    if not v or v.lower() in {"undefined", "null", "none"}:
+        return None
+    return v
+
+
+def _parse_optional_int(value: str | None, field_name: str) -> int | None:
+    v = _clean_optional_str(value)
+    if v is None:
+        return None
+    try:
+        n = int(v)
+    except Exception:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail={"status": False, "message": f"Parameter {field_name} harus berupa angka."})
+    if n < 0:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail={"status": False, "message": f"Parameter {field_name} tidak boleh negatif."})
+    return n
+
+
+def _parse_optional_bool(value: str | bool | None) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    v = _clean_optional_str(value if isinstance(value, str) else (None if value is None else str(value)))
+    if v is None:
+        return None
+    low = v.lower()
+    if low in {"1", "true", "yes"}:
+        return True
+    if low in {"0", "false", "no"}:
+        return False
+    from fastapi import HTTPException
+    raise HTTPException(status_code=422, detail={"status": False, "message": "Parameter adalah_promo harus boolean."})
+
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.cabang import Cabang
@@ -24,10 +62,10 @@ def list_produk(
     search: str | None = None,
     kategori: str | None = None,
     brand: str | None = None,
-    min_price: int | None = Query(None, ge=0),
-    max_price: int | None = Query(None, ge=0),
-    sort: str | None = Query(None, description="terbaru|termurah|termahal|nama_asc|nama_desc"),
-    adalah_promo: bool | None = None,
+    min_price: str | int | None = Query(None),
+    max_price: str | int | None = Query(None),
+    sort: str | None = Query(None, description="terbaru|termurah|termahal|nama_asc|nama_desc|latest|price_asc|price_desc|rating"),
+    adalah_promo: str | bool | None = None,
     status: str | None = None,
 ):
     q = db.query(Produk).options(
@@ -38,35 +76,50 @@ def list_produk(
         selectinload(Produk.promos),
     )
 
+    search = _clean_optional_str(search)
+    kategori = _clean_optional_str(kategori)
+    brand = _clean_optional_str(brand)
+    status = _clean_optional_str(status)
+    min_price_n = _parse_optional_int(min_price if isinstance(min_price, str) else (None if min_price is None else str(min_price)), "min_price")
+    max_price_n = _parse_optional_int(max_price if isinstance(max_price, str) else (None if max_price is None else str(max_price)), "max_price")
+    adalah_promo_b = _parse_optional_bool(adalah_promo)
+
     if search:
-        like = f"%{search.strip()}%"
+        like = f"%{search}%"
         q = q.filter(Produk.nama.ilike(like))
     if kategori:
-        q = q.join(Produk.kategori).filter(func.lower(Kategori.slug) == kategori.strip().lower())
+        kategori_values = [v.strip().lower() for v in kategori.split(",") if v.strip()]
+        if kategori_values:
+            q = q.join(Produk.kategori).filter(func.lower(Kategori.slug).in_(kategori_values))
     if brand:
-        q = q.join(Produk.brand).filter(func.lower(Brand.nama) == brand.strip().lower())
-    if min_price is not None:
-        q = q.filter(Produk.harga >= min_price)
-    if max_price is not None:
-        q = q.filter(Produk.harga <= max_price)
-    if adalah_promo is not None:
-        q = q.filter(Produk.adalah_promo == adalah_promo)
+        brand_values = [v.strip().lower() for v in brand.split(",") if v.strip()]
+        if brand_values:
+            q = q.join(Produk.brand).filter(func.lower(Brand.nama).in_(brand_values))
+    if min_price_n is not None:
+        q = q.filter(Produk.harga >= min_price_n)
+    if max_price_n is not None:
+        q = q.filter(Produk.harga <= max_price_n)
+    if adalah_promo_b is not None:
+        q = q.filter(Produk.adalah_promo == adalah_promo_b)
     if status:
         # compatibility: some frontends use status=promo/tersedia
-        if status.lower() == "promo":
+        s = status.lower()
+        if s == "promo":
             q = q.filter(Produk.adalah_promo.is_(True))
-        elif status.lower() == "tersedia":
+        elif s == "tersedia":
             q = q.filter(Produk.stok > 0)
 
-    sort = (sort or "terbaru").lower()
-    if sort in ("termurah", "harga_asc", "price_asc"):
+    sort_v = (_clean_optional_str(sort) or "terbaru").lower()
+    if sort_v in ("termurah", "harga_asc", "price_asc"):
         q = q.order_by(Produk.harga.asc(), Produk.id.desc())
-    elif sort in ("termahal", "harga_desc", "price_desc"):
+    elif sort_v in ("termahal", "harga_desc", "price_desc"):
         q = q.order_by(Produk.harga.desc(), Produk.id.desc())
-    elif sort in ("nama_asc",):
+    elif sort_v in ("nama_asc",):
         q = q.order_by(Produk.nama.asc())
-    elif sort in ("nama_desc",):
+    elif sort_v in ("nama_desc",):
         q = q.order_by(Produk.nama.desc())
+    elif sort_v in ("rating", "rating_desc"):
+        q = q.order_by(Produk.rating.desc(), Produk.id.desc())
     else:
         q = q.order_by(Produk.id.desc())
 

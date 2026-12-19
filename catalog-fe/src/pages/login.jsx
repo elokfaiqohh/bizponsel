@@ -1,12 +1,12 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 // import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import heroBg from "../assets/hero1.jpg";
 import logo from "../assets/logo.png";
 import { login } from "../utils/services/authService";
 import { toastSuccess } from "../utils/swal";
-import AdminPreview from "../components/AdminPreview.jsx";
+
 
 const inputStyle = {
   width: "100%",
@@ -45,7 +45,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [showPreview, setShowPreview] = useState(false);
+
   const passwordRef = useRef(null);
 
   // browser kadang auto-clear password field saat login gagal — restore manual
@@ -454,10 +454,10 @@ export default function Login() {
           </p>
 
           <div style={{ marginTop: 18, textAlign: "center" }}>
-            <button
-              type="button"
-              onClick={() => setShowPreview((v) => !v)}
+            <Link
+              to="/preview"
               style={{
+                display: "inline-block",
                 background: "transparent",
                 border: "1px solid #dbe3ee",
                 color: "#072B50",
@@ -465,18 +465,16 @@ export default function Login() {
                 borderRadius: 10,
                 fontSize: 12,
                 fontWeight: 700,
-                cursor: "pointer",
+                textDecoration: "none",
                 fontFamily: "inherit",
               }}
             >
-              {showPreview ? "Sembunyikan preview admin" : "Lihat preview admin"}
-            </button>
+              Lihat preview katalog
+            </Link>
             <p style={{ margin: "8px 0 0", fontSize: 11, color: "#9ca3af" }}>
-              Ilustrasi saja, bukan dashboard asli.
+              Buka halaman preview terpisah (tanpa login).
             </p>
           </div>
-
-          {showPreview && <AdminPreview />}
         </div>
       </div>
     </div>

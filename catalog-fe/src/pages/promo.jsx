@@ -464,41 +464,12 @@ export default function PromoPage() {
   /* ================= FILTER ================= */
 
   const filtered = promos.filter((p) => {
-    const now = new Date();
-
-    const start = new Date(p.startDate);
-    const end = new Date(p.endDate);
-
-    const diffToStart =
-      (start.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-    
-    console.log("TAB SEKARANG:", tab);
-
-    const isActive = now >= start && now <= end;
-    const isSoon = diffToStart <= 3 && diffToStart > 0;
-    const isEnded = now > end;
-
-    if (tab === "Semua") {
-      console.log("MASUK SEMUA");
-      return isActive || isSoon;
-    }
-
-    if (tab === "aktif") {
-      console.log("MASUK AKTIF");
-      return isActive;
-    }
-
-    if (tab === "segera") {
-      console.log("MASUK SEGERA");
-      return isSoon;
-    }
-
-    if (tab === "berakhir") {
-      console.log("MASUK BERAKHIR");
-      return isEnded;
-    }
-
-    return false;
+    const status = String(p.status || "").toLowerCase();
+    if (tab === "Semua") return true;
+    if (tab === "aktif") return status === "aktif";
+    if (tab === "segera") return status === "segera";
+    if (tab === "berakhir") return status === "berakhir";
+    return true;
   });
 
 

@@ -4,7 +4,17 @@ const productService = {
   // Get all products with optional query params
   async getProducts(params = {}) {
     try {
-      const queryString = new URLSearchParams(params).toString();
+      const cleaned = Object.fromEntries(
+        Object.entries(params || {}).filter(([, value]) => {
+          if (value === undefined || value === null) return false;
+          if (typeof value === "string") {
+            const v = value.trim();
+            if (!v || v.toLowerCase() === "undefined" || v.toLowerCase() === "null") return false;
+          }
+          return true;
+        })
+      );
+      const queryString = new URLSearchParams(cleaned).toString();
       const endpoint = queryString ? `/produk?${queryString}` : '/produk';
       const response = await api(endpoint);
       console.log('API Response getProducts:', response);

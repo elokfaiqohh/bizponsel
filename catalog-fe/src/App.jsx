@@ -17,6 +17,7 @@ import DetailProduct from "./pages/detailproduct.jsx";
 import Contact from "./pages/contact.jsx";
 import Login from "./pages/login.jsx";
 import Register from "./pages/register.jsx";
+import Preview from "./pages/Preview.jsx";
 
 // Admin page
 import Dashboard from "./pages/admin/Dashboard.jsx";
@@ -85,6 +86,7 @@ function App() {
         {/* Auth */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/preview" element={<Preview />} />
 
         {/* Public */}
         <Route path="/" element={<PublicLayout />}>
