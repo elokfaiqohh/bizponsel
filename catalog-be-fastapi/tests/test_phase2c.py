@@ -6,6 +6,7 @@ from alembic import command
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
+from app.core.config import get_settings
 from app.db.base import Base
 from app import models  # noqa
 from app.services.storage import get_storage_service, MockStorageService, LocalStorageService
@@ -41,28 +42,36 @@ def test_metadata_has_expected_tables():
 
 def test_storage_provider_selection_mock(monkeypatch):
     monkeypatch.setenv("STORAGE_PROVIDER", "mock")
-    svc = get_storage_service()
-    assert isinstance(svc, MockStorageService)
+    get_settings.cache_clear()
+    try:
+        svc = get_storage_service()
+        assert isinstance(svc, MockStorageService)
+    finally:
+        get_settings.cache_clear()
 
 
 def test_local_storage_save_delete(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_PROVIDER", "local")
     monkeypatch.setenv("STORAGE_LOCAL_DIR", str(tmp_path))
     monkeypatch.setenv("APP_URL", "http://localhost:8000")
-    svc = get_storage_service()
-    assert isinstance(svc, LocalStorageService)
+    get_settings.cache_clear()
+    try:
+        svc = get_storage_service()
+        assert isinstance(svc, LocalStorageService)
 
-    class F:
-        filename = "x.png"
-        file = BytesIO(b"abc")
-    out = svc.save(F(), folder="products")
-    assert out["path"].startswith("products/")
-    assert out["url"].endswith(".png")
-    # file exists
-    p = tmp_path / out["path"]
-    assert p.exists()
-    svc.delete(out["path"])
-    assert not p.exists()
+        class F:
+            filename = "x.png"
+            file = BytesIO(b"abc")
+        out = svc.save(F(), folder="products")
+        assert out["path"].startswith("products/")
+        assert out["url"].endswith(".png")
+        # file exists
+        p = tmp_path / out["path"]
+        assert p.exists()
+        svc.delete(out["path"])
+        assert not p.exists()
+    finally:
+        get_settings.cache_clear()
 
 
 def test_s3_provider_rejects_incomplete_config(monkeypatch):
@@ -70,10 +79,14 @@ def test_s3_provider_rejects_incomplete_config(monkeypatch):
     monkeypatch.delenv("S3_ACCESS_KEY_ID", raising=False)
     monkeypatch.delenv("S3_SECRET_ACCESS_KEY", raising=False)
     monkeypatch.delenv("S3_BUCKET", raising=False)
+    get_settings.cache_clear()
     import pytest
 
-    with pytest.raises(ValueError, match="Konfigurasi storage s3 belum lengkap"):
-        get_storage_service()
+    try:
+        with pytest.raises(ValueError, match="Konfigurasi storage s3 belum lengkap"):
+            get_storage_service()
+    finally:
+        get_settings.cache_clear()
 
 
 def test_r2_provider_requires_endpoint(monkeypatch):
@@ -82,10 +95,14 @@ def test_r2_provider_requires_endpoint(monkeypatch):
     monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "test-secret-key")
     monkeypatch.setenv("S3_BUCKET", "bizponsel-staging")
     monkeypatch.delenv("S3_ENDPOINT_URL", raising=False)
+    get_settings.cache_clear()
     import pytest
 
-    with pytest.raises(ValueError, match="S3_ENDPOINT_URL"):
-        get_storage_service()
+    try:
+        with pytest.raises(ValueError, match="S3_ENDPOINT_URL"):
+            get_storage_service()
+    finally:
+        get_settings.cache_clear()
 
 
 def _fake_boto3_module(holder):
@@ -126,35 +143,39 @@ def test_r2_provider_upload_delete_and_public_url(monkeypatch):
     monkeypatch.setenv("S3_BUCKET", "bizponsel-staging")
     monkeypatch.setenv("S3_REGION", "auto")
     monkeypatch.setenv("S3_PUBLIC_BASE_URL", "https://cdn.example.test")
+    get_settings.cache_clear()
 
-    svc = get_storage_service()
-    from app.services.s3_storage import S3CompatibleStorageService
+    try:
+        svc = get_storage_service()
+        from app.services.s3_storage import S3CompatibleStorageService
 
-    assert isinstance(svc, S3CompatibleStorageService)
+        assert isinstance(svc, S3CompatibleStorageService)
 
-    class F:
-        filename = "photo.png"
-        content_type = "image/png"
-        file = BytesIO(b"fake-image")
+        class F:
+            filename = "photo.png"
+            content_type = "image/png"
+            file = BytesIO(b"fake-image")
 
-    out = svc.save(F(), folder="products")
-    assert out["path"].startswith("products/")
-    assert out["path"].endswith(".png")
-    assert out["url"] == f"https://cdn.example.test/{out['path']}"
+        out = svc.save(F(), folder="products")
+        assert out["path"].startswith("products/")
+        assert out["path"].endswith(".png")
+        assert out["url"] == f"https://cdn.example.test/{out['path']}"
 
-    put_call = holder["client"].calls[0]
-    assert put_call[0] == "put_object"
-    assert put_call[1]["Bucket"] == "bizponsel-staging"
-    assert put_call[1]["Key"] == out["path"]
-    assert put_call[1]["Body"] == b"fake-image"
-    assert put_call[1]["ContentType"] == "image/png"
-    assert holder["kwargs"]["service_name"] == "s3"
-    assert holder["kwargs"]["endpoint_url"] == "https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
-    assert holder["kwargs"]["region_name"] == "auto"
+        put_call = holder["client"].calls[0]
+        assert put_call[0] == "put_object"
+        assert put_call[1]["Bucket"] == "bizponsel-staging"
+        assert put_call[1]["Key"] == out["path"]
+        assert put_call[1]["Body"] == b"fake-image"
+        assert put_call[1]["ContentType"] == "image/png"
+        assert holder["kwargs"]["service_name"] == "s3"
+        assert holder["kwargs"]["endpoint_url"] == "https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+        assert holder["kwargs"]["region_name"] == "auto"
 
-    svc.delete(out["path"])
-    del_call = holder["client"].calls[-1]
-    assert del_call == ("delete_object", {"Bucket": "bizponsel-staging", "Key": out["path"]})
+        svc.delete(out["path"])
+        del_call = holder["client"].calls[-1]
+        assert del_call == ("delete_object", {"Bucket": "bizponsel-staging", "Key": out["path"]})
+    finally:
+        get_settings.cache_clear()
 
 
 def test_r2_delete_accepts_public_url(monkeypatch):
@@ -166,10 +187,14 @@ def test_r2_delete_accepts_public_url(monkeypatch):
     monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "test-secret-key")
     monkeypatch.setenv("S3_BUCKET", "bizponsel-staging")
     monkeypatch.setenv("S3_PUBLIC_BASE_URL", "https://cdn.example.test")
+    get_settings.cache_clear()
 
-    svc = get_storage_service()
-    svc.delete("https://cdn.example.test/products/abc.png")
-    assert holder["client"].calls[-1] == ("delete_object", {"Bucket": "bizponsel-staging", "Key": "products/abc.png"})
+    try:
+        svc = get_storage_service()
+        svc.delete("https://cdn.example.test/products/abc.png")
+        assert holder["client"].calls[-1] == ("delete_object", {"Bucket": "bizponsel-staging", "Key": "products/abc.png"})
+    finally:
+        get_settings.cache_clear()
 
 
 def test_migration_script_dry_run_importable():

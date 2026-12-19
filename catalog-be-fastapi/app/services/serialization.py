@@ -1,7 +1,60 @@
 from datetime import datetime, date
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import Request
+
+from app.core.config import get_settings
+
+LOCAL_HOST_PREFIXES = (
+    "http://localhost",
+    "http://127.0.0.1",
+    "https://localhost",
+    "https://127.0.0.1",
+)
+
+
+def _normalize_storage_key(raw: str) -> str:
+    key = (raw or "").strip().replace("\\", "/").lstrip("/")
+    while key.startswith("storage/"):
+        key = key[len("storage/") :]
+    return key
+
+
+def _normalize_image_list(values, request: Request):
+    out = []
+    for item in values or []:
+        if item is None:
+            continue
+        if isinstance(item, str):
+            url = abs_storage_url(request, item)
+            if url:
+                out.append(url)
+            continue
+        if isinstance(item, dict):
+            normalized = dict(item)
+            for k in ("url_gambar", "url", "path", "gambar", "src", "image", "banner", "logo", "foto"):
+                if isinstance(normalized.get(k), str):
+                    normalized[k] = abs_storage_url(request, normalized.get(k))
+            out.append(normalized)
+            continue
+        out.append(item)
+    return out
+
+
+def _is_absolute_http_url(value: str) -> bool:
+    return value.startswith("http://") or value.startswith("https://")
+
+
+def _looks_like_storage_key(value: str) -> bool:
+    # Legacy DB values are relative object keys/paths (e.g. products/a.jpg, brand/logo.png).
+    # Keep frontend-local assets (e.g. /fallback-category.jpg) untouched.
+    if not value or value.startswith("/") or " " in value:
+        return False
+    if "/" in value:
+        return True
+    lowered = value.lower()
+    return lowered.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif", ".bmp"))
 
 
 def abs_storage_url(request: Request, path: str | None) -> str | None:
@@ -10,24 +63,52 @@ def abs_storage_url(request: Request, path: str | None) -> str | None:
     val = str(path).strip()
     if not val:
         return None
-    # normalize localhost-like stored absolute URLs to path
-    for prefix in ("http://localhost", "http://127.0.0.1", "https://localhost", "https://127.0.0.1"):
-        if val.lower().startswith(prefix):
-            # strip scheme+host(+port)
-            try:
-                from urllib.parse import urlparse
-                parsed = urlparse(val)
-                val = parsed.path or val
-            except Exception:
-                pass
-            break
-    if val.startswith("http://") or val.startswith("https://"):
+
+    # normalize localhost-like stored absolute URLs to relative path/key
+    lowered = val.lower()
+    if any(lowered.startswith(prefix) for prefix in LOCAL_HOST_PREFIXES):
+        try:
+            parsed = urlparse(val)
+            val = parsed.path or val
+        except Exception:
+            pass
+        # continue through storage-key resolution below (may be /storage/<key>)
+
+    if _is_absolute_http_url(val):
         return val
-    val = val.lstrip("/")
-    if val.startswith("storage/"):
-        val = val[len("storage/"):]
+
+    raw_clean = val.replace("\\", "/")
+    normalized = _normalize_storage_key(val)
+
+    # Frontend-local assets must not be rewritten to R2/storage host.
+    # But /storage/<key> (from normalized localhost absolute URLs) is a storage path.
+    if raw_clean.startswith("/fallback"):
+        return raw_clean
+    if raw_clean.startswith("/") and not raw_clean.startswith("/storage/"):
+        # Unknown absolute app-local path; preserve as-is.
+        return raw_clean
+    if not _looks_like_storage_key(normalized):
+        # preserve original relative local asset path
+        return val
+
+    key = normalized
+    if not key:
+        return None
+
+    try:
+        settings = get_settings()
+    except Exception:
+        settings = None
+
+    if settings and settings.is_object_storage:
+        if settings.object_storage_public_base_url:
+            return f"{settings.object_storage_public_base_url}/{key}"
+        # Fail-safe: object storage aktif tanpa public base tidak boleh jatuh ke /storage API.
+        return None
+
+    # Local/dev fallback for local storage.
     base = str(request.base_url).rstrip("/")
-    return f"{base}/storage/{val}"
+    return f"{base}/storage/{key}"
 
 
 def dt_val(v: Any):
@@ -159,7 +240,7 @@ def produk_out(p, request: Request) -> dict:
         "gambar_utama": abs_storage_url(request, p.gambar) if p.gambar else None,
         "colors": p.colors or [],
         "color_labels": p.color_labels or [],
-        "images": p.images or [],
+        "images": _normalize_image_list(p.images or [], request),
         "specs": p.specs or [],
         "reviews": p.reviews,
         "dibuat_pada": dt_val(getattr(p, "dibuat_pada", None)),

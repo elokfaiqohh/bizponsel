@@ -1,10 +1,11 @@
-import os
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from fastapi import UploadFile
+
+from app.core.config import Settings, get_settings
 
 
 class StorageService(Protocol):
@@ -67,39 +68,45 @@ class MockStorageService:
         return None
 
 
-def get_storage_service() -> StorageService:
-    provider = os.getenv("STORAGE_PROVIDER", "local").lower()
-    base_url = os.getenv("APP_URL", "http://localhost:8000")
-    base_dir = os.getenv("STORAGE_LOCAL_DIR", "storage/uploads")
-    app_env = (os.getenv("APP_ENV", "local") or "local").strip().lower()
-    production_like = app_env in {"staging", "production"}
+def get_storage_service(settings: Settings | None = None) -> StorageService:
+    s = settings or get_settings()
+    provider = s.storage_provider
 
     if provider == "mock":
         return MockStorageService()
+
     if provider in {"s3", "r2", "supabase", "s3-compatible"}:
         from app.services.s3_storage import S3CompatibleStorageService
-        endpoint = os.getenv("S3_ENDPOINT_URL")
-        access_key = os.getenv("S3_ACCESS_KEY_ID")
-        secret_key = os.getenv("S3_SECRET_ACCESS_KEY")
-        bucket = os.getenv("S3_BUCKET")
-        region = os.getenv("S3_REGION", "auto")
-        public_base = os.getenv("S3_PUBLIC_BASE_URL")
-        missing = [name for name, val in {
-            "S3_ACCESS_KEY_ID": access_key,
-            "S3_SECRET_ACCESS_KEY": secret_key,
-            "S3_BUCKET": bucket,
-        }.items() if not val]
-        if provider == "r2" and not endpoint:
+
+        # Settings already enforces required values for staging/production.
+        # Keep a safe runtime guard for local/dev misconfiguration.
+        missing = []
+        if not s.s3_access_key_id:
+            missing.append("S3_ACCESS_KEY_ID")
+        if not s.s3_secret_access_key:
+            missing.append("S3_SECRET_ACCESS_KEY")
+        if not s.s3_bucket:
+            missing.append("S3_BUCKET")
+        if provider == "r2" and not s.s3_endpoint_url:
             missing.append("S3_ENDPOINT_URL")
         if missing:
             raise ValueError(
                 f"Konfigurasi storage {provider} belum lengkap. "
                 f"Set env: {', '.join(missing)}."
             )
-        return S3CompatibleStorageService(endpoint_url=endpoint, access_key=access_key, secret_key=secret_key, bucket=bucket, region=region, public_base_url=public_base)
-    if production_like and provider == "local":
+        return S3CompatibleStorageService(
+            endpoint_url=s.s3_endpoint_url,
+            access_key=s.s3_access_key_id or "",
+            secret_key=s.s3_secret_access_key or "",
+            bucket=s.s3_bucket or "",
+            region=s.s3_region or "auto",
+            public_base_url=s.s3_public_base_url,
+        )
+
+    if s.is_production_like and provider == "local":
         raise ValueError(
-            f"STORAGE_PROVIDER=local tidak diizinkan untuk APP_ENV={app_env.upper()} karena filesystem Render tidak persisten. "
+            f"STORAGE_PROVIDER=local tidak diizinkan untuk APP_ENV={s.app_env.upper()} karena filesystem Render tidak persisten. "
             "Gunakan provider object-storage (s3/r2/supabase)."
         )
-    return LocalStorageService(base_dir=base_dir, base_url=base_url)
+
+    return LocalStorageService(base_dir=s.storage_local_dir, base_url=s.app_url)

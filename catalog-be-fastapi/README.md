@@ -84,7 +84,46 @@ alembic upgrade head
 ## Render Readiness (persiapan)
 - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 - Env vars: `DATABASE_URL`, `SECRET_KEY`, `CORS_ALLOWED_ORIGINS`, `APP_ENV`, `APP_DEBUG`
-- Jangan simpan upload penting di filesystem ephemeral Render (gunakan object storage di phase berikutnya).
+- Jangan simpan upload penting di filesystem ephemeral Render (gunakan object storage).
+
+## Cloudflare R2 Asset Recovery (manifest + upload dry-run)
+
+Sumber aset (read-only, jangan diubah): `../catalog-be/storage/app/public`  
+Manifest dry-run: `reports/r2_asset_manifest_dry_run.json` (45 file, 2,084,469 bytes, key = path relatif asli).
+
+### 1) Generate/refresh manifest (read-only, no upload)
+```bash
+cd catalog-be-fastapi
+.\.venv\Scripts\python.exe scripts/prepare_r2_asset_manifest.py --source ../catalog-be/storage/app/public --out reports/r2_asset_manifest_dry_run.json --strict
+```
+
+### 2) Upload ke R2 (DRY-RUN default, no upload)
+Script: `scripts/upload_assets_to_r2.py` (boto3 + S3-compatible R2).  
+Default: dry-run only. Tidak overwrite object existing by default. Verifikasi size+SHA256 saat execute. Tidak mencetak credential/secret/token.
+
+```bash
+cd catalog-be-fastapi
+.\.venv\Scripts\python.exe scripts/upload_assets_to_r2.py --manifest reports/r2_asset_manifest_dry_run.json --source-root ../catalog-be/storage/app/public
+```
+
+### 3) Execute upload (hanya setelah persetujuan eksplisit)
+Set env vars di shell lokal (jangan commit/.env dibaca oleh script): `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_REGION=auto` (opsional), `S3_PUBLIC_BASE_URL` (opsional, untuk hint URL publik).
+Public base URL staging yang diberikan: `https://pub-f905ee610b9f4d16b0ace0262bd1d468.r2.dev`
+
+```powershell
+$env:S3_ENDPOINT_URL="https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+$env:S3_ACCESS_KEY_ID="<set-locally>"
+$env:S3_SECRET_ACCESS_KEY="<set-locally>"
+$env:S3_BUCKET="bizponsel-staging"
+$env:S3_REGION="auto"
+$env:S3_PUBLIC_BASE_URL="https://pub-f905ee610b9f4d16b0ace0262bd1d468.r2.dev"
+.\.venv\Scripts\python.exe scripts/upload_assets_to_r2.py --execute --confirm-execute UPLOAD_ASSETS_TO_R2_BIZPONSEL_STAGING --manifest reports/r2_asset_manifest_dry_run.json --source-root ../catalog-be/storage/app/public
+```
+
+Catatan:
+- Jangan jalankan upload tanpa persetujuan.
+- `--overwrite` hanya jika memang perlu menimpa object existing.
+- Script tidak mengubah DB/FE/Laravel dan tidak deploy.
 
 ## Rencana Phase 2 (setelah approval)
 1. Endpoint auth (`/api/auth/*`) parity dengan Laravel + role-safe register
